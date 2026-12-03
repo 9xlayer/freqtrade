@@ -1,6 +1,8 @@
 # Active Context
 
 ## Current focus
+**Pi Compose startup fix (Dec 3, 2026):** The deployed alert image restarted when an empty Telegram custom-messages environment value overrode the mounted boolean. The Compose definition now explicitly interpolates `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES` with a `false` fallback. Set it to `true` in Coolify to enable strategy messages. This fix is local and awaits release.
+
 **Alert pipeline review (Dec 3, 2026):** Sniper watches consume the latest sensor states from the existing setup composition pass. Waterfall computes watch metrics on the required 97 candles and preserves the full historical cooldown scan when needed. Explicit risk-budget sizing rejections now reach the message queue with the original stake decision, minimum stake, and available policy score.
 
 **Sniper setup watches (Dec 3, 2026):** `MTF_SIGNAL_ALERTS=watch` also watches Long Sniper and Short Sniper when exactly one required live sensor group is missing on the latest closed candle. Each message names that group. Watches expire after three hours per pair and setup, and a same-side entry signal takes precedence. Waterfall still uses the Radar measurements and cooldown. No deployment change has been made.

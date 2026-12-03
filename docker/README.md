@@ -42,8 +42,9 @@ Set `MTF_SIGNAL_ALERTS=1` in Compose or Coolify for BTC and ETH futures entry ou
 notifications in live and dry-run mode. Alerts use the bot's existing Telegram
 configuration. Keep `telegram.enabled` set to `true` and
 `telegram.notification_settings.strategy_msg` set to `"on"` in the mounted config.
-Allow strategy messages by setting `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES=true`
-in Coolify or `telegram.allow_custom_messages` to `true` in the mounted config.
+Allow strategy messages in Compose or Coolify by setting
+`FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES=true` as a runtime variable. Compose uses
+`false` when the variable is unset or empty, so Freqtrade still receives a boolean.
 
 Use `MTF_SIGNAL_ALERTS=watch` to add BTC/ETH **Watching** messages to the same entry
 outcome alerts. Long Sniper and Short Sniper watches use the live sensor masks on the

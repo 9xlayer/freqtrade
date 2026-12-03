@@ -1,6 +1,8 @@
 # Progress
 
 ## What works
+**Telegram environment validation (Dec 3, 2026):** Docker Compose rendering followed by the Freqtrade environment parser resolved unset and empty custom-message values to boolean `false` and a configured `true` to boolean `true`. The Pi container still had the previous runtime environment at the end of verification.
+
 **Alert optimization verification (Dec 3, 2026):** Covered single-pass sensor collection on the mask path, fresh state on the event fallback, and deduplicated risk-sizing rejection notifications. Replayed the BTC/ETH incident and both Sniper watch examples with matching Radar triggers, entry masks, tags, and existing outcome notifications. The full strategy and architecture suite passed 424 tests.
 
 **Sniper watch replay (Dec 3, 2026):** On Pi snapshot data, BTC Short Sniper reported missing multi-timeframe alignment at the Nov 29 21:30 UTC close. On local Binance futures history, BTC Long Sniper reported missing 15-minute price structure at the Nov 5 04:45 UTC close. The 50-candle incident replay preserved Radar triggers, entry masks, tags, and outcome alerts. The strategy and architecture suite passed 423 tests.
