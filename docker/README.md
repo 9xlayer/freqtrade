@@ -40,8 +40,10 @@ echo "$PYTHONPATH"   # /freqtrade
 
 Set `MTF_SIGNAL_ALERTS=1` in Compose or Coolify for BTC and ETH futures entry outcome
 notifications in live and dry-run mode. Alerts use the bot's existing Telegram
-configuration. Set `telegram.enabled` and `telegram.allow_custom_messages` to `true`
-and `telegram.notification_settings.strategy_msg` to `"on"` in the mounted config.
+configuration. Keep `telegram.enabled` set to `true` and
+`telegram.notification_settings.strategy_msg` set to `"on"` in the mounted config.
+Allow strategy messages by setting `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES=true`
+in Coolify or `telegram.allow_custom_messages` to `true` in the mounted config.
 
 - **Entry filled** reports the first entry fill, its direction, setup, and fill price.
 - **Entry rejected** reports the setup, the rejecting stage, and its reasons. A policy
