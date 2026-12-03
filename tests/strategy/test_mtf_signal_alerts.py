@@ -90,8 +90,11 @@ def test_waterfall_watch_is_opt_in_and_deduplicated_per_pair(waterfall_impulse_f
     alerts.candle_rejections(dp, PAIR, frame, result)
     alerts.candle_rejections(dp, PAIR, frame, result)
     dp.send_msg.assert_called_once()
-    assert "Watching | BTC/USDT:USDT SHORT | Waterfall" in dp.send_msg.call_args.args[0]
-    assert "24h breakout: 1.77x volume, needs 2.5x" in dp.send_msg.call_args.args[0]
+    assert "BTC phá đáy 24 giờ · Bot chưa vào lệnh" in dp.send_msg.call_args.args[0]
+    assert (
+        "Khối lượng mới gấp 1,77 lần trung bình 20 nến. Cần ít nhất 2,5 lần."
+        in dp.send_msg.call_args.args[0]
+    )
 
     frame["date"] += timedelta(hours=1)
     monkeypatch.setattr(signal_alerts, "dt_now", lambda: CLOSED_AT + timedelta(hours=1, seconds=5))
@@ -135,14 +138,15 @@ def test_waterfall_watch_reports_actual_radar_cooldown(waterfall_impulse_frame):
     frame.loc[100, "volume"] = 550.0
     assert MomentumRadar.short_watch_reasons(frame, 12) == []
     next_bar = frame.iloc[[-1]].copy()
-    next_bar.loc[:, ["low", "close"]] = [96.0, 96.1]
+    next_bar.loc[:, ["low", "close", "volume"]] = [96.0, 96.1, 650.0]
     extended = pd.concat([frame, next_bar], ignore_index=True)
     assert MomentumRadar.find_candidates(extended, 12, directional_cooldown=True) == [
         (100, "MEGA_SURGE_SHORT")
     ]
-    assert MomentumRadar.short_watch_reasons(extended, 12) == [
-        "Radar short cooldown: 11 bars remaining"
-    ]
+    reasons = MomentumRadar.short_watch_reasons(extended, 12)
+    assert "Nhánh Waterfall · Bán mạnh" in reasons
+    assert "Nhánh Waterfall · Phá đáy 24 giờ" in reasons
+    assert reasons[-1] == "❌ Còn 11 nến cooldown trước khi Radar được kích hoạt lại."
 
 
 @pytest.mark.parametrize("side", ["long", "short"])
@@ -179,8 +183,10 @@ def test_sniper_watch_uses_required_sensor_masks(waterfall_impulse_frame, monkey
     alerts.candle_rejections(dp, PAIR, frame, result, latest_sensor_states=states)
     dp.send_msg.assert_called_once()
     message = dp.send_msg.call_args.args[0]
-    assert f"Watching | {PAIR} {side.upper()} | {side.title()} Sniper" in message
-    assert "3/4 setup conditions met; awaiting multi-timeframe alignment" in message
+    assert f"BTC {side.upper()} đạt 3/4 điều kiện · Bot chưa vào lệnh" in message
+    assert "❌ *Xác nhận đa khung thời gian* — Chưa đạt" in message
+    assert message.count("✅") == 3
+    assert "Bot chưa vào lệnh" in message
 
     dp.reset_mock()
     states[f"{side}_mtf"] = True

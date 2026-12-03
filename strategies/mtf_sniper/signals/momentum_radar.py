@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from pandas import DataFrame
 
+from strategies.mtf_sniper.core.watch_text import WATCH_TEXT
+
 
 _SCAN_START = 100
 _BREAKOUT_BARS = 96
@@ -23,6 +25,10 @@ def _momentum_inputs(df: DataFrame) -> tuple[pd.Series, pd.Series, pd.Series]:
     range_ratio = ((df["high"] - df["low"]) / atr_safe).fillna(0.0)
     prior_low = df["low"].rolling(_BREAKOUT_BARS).min().shift(1)
     return vol_ratio, range_ratio, prior_low
+
+
+def _display_price(price: float) -> str:
+    return f"{price:,.8f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
 
 
 class MomentumRadar:
@@ -179,26 +185,58 @@ class MomentumRadar:
         surge_range = candle_range >= _SURGE_MIN_RANGE
         broke_floor = candle["close"] < floor
         breakout_volume = volume >= _BREAKOUT_MIN_VOLUME
-        if (bearish and surge_volume and surge_range) or (broke_floor and breakout_volume):
+        surge_ready = bearish and surge_volume and surge_range
+        breakout_ready = broke_floor and breakout_volume
+        cooldown_remaining = 0
+        if surge_ready or breakout_ready:
             triggers = cls.find_candidates(df, cooldown_bars, directional_cooldown=True)
             last_short = next(
                 (i for i, event in reversed(triggers) if event.endswith("_SHORT")), -1
             )
             elapsed = len(df) - 1 - last_short
-            if last_short >= 0 and 0 < elapsed < cooldown_bars:
-                return [f"Radar short cooldown: {cooldown_bars - elapsed} bars remaining"]
-            return []
+            if last_short < 0 or not 0 < elapsed < cooldown_bars:
+                return []
+            cooldown_remaining = cooldown_bars - elapsed
 
         reasons = []
-        if bearish and surge_volume != surge_range:
-            if not surge_volume:
-                reasons.append(f"Volume surge: {volume:.2f}x volume, needs {_SURGE_MIN_VOLUME:g}x")
-            else:
-                reasons.append(
-                    f"Volume surge: {candle_range:.2f}x ATR, needs {_SURGE_MIN_RANGE:g}x"
-                )
-        if broke_floor:
-            reasons.append(f"24h breakout: {volume:.2f}x volume, needs {_BREAKOUT_MIN_VOLUME:g}x")
-        elif candle["low"] <= floor and breakout_volume:
-            reasons.append(f"24h breakout: needs a close below {floor:g}")
+        close_text = _display_price(candle["close"])
+        volume_text = f"{volume:.2f}".replace(".", ",")
+        floor_text = _display_price(floor)
+        if surge_ready or (not cooldown_remaining and bearish and surge_volume != surge_range):
+            range_text = f"{candle_range:.2f}".replace(".", ",")
+            volume_mark = "✅" if surge_volume else "❌"
+            range_mark = "✅" if surge_range else "❌"
+            reasons.extend(
+                [
+                    WATCH_TEXT["surge"],
+                    WATCH_TEXT["bearish"],
+                    WATCH_TEXT["surge_volume"].format(
+                        volume_mark, volume_text, str(_SURGE_MIN_VOLUME).replace(".", ",")
+                    ),
+                    WATCH_TEXT["surge_range"].format(
+                        range_mark, range_text, str(_SURGE_MIN_RANGE).replace(".", ",")
+                    ),
+                ]
+            )
+        min_volume = str(_BREAKOUT_MIN_VOLUME).replace(".", ",")
+        if breakout_ready or (not cooldown_remaining and broke_floor):
+            reasons.extend(
+                [
+                    WATCH_TEXT["breakout"],
+                    WATCH_TEXT["floor_broken"].format(close_text, floor_text),
+                    WATCH_TEXT["volume_ready" if breakout_ready else "volume_missing"].format(
+                        volume_text, min_volume
+                    ),
+                ]
+            )
+        elif not cooldown_remaining and candle["low"] <= floor and breakout_volume:
+            reasons.extend(
+                [
+                    WATCH_TEXT["breakout"],
+                    WATCH_TEXT["floor_touched"].format(floor_text),
+                    WATCH_TEXT["volume_ready"].format(volume_text, min_volume),
+                ]
+            )
+        if cooldown_remaining:
+            reasons.append(WATCH_TEXT["radar_wait"].format(cooldown_remaining))
         return reasons

@@ -1,6 +1,8 @@
 # Active Context
 
 ## Current focus
+**Telegram watch checklist (Dec 3, 2026):** Vietnamese Telegram watch previews use a checklist of met and pending conditions. Policy and JEV scores remain available when evaluated.
+
 **Pi Compose startup fix (Dec 3, 2026):** The deployed alert image restarted when an empty Telegram custom-messages environment value overrode the mounted boolean. The Compose definition now explicitly interpolates `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES` with a `false` fallback. Set it to `true` in Coolify to enable strategy messages. This fix is local and awaits release.
 
 **Alert pipeline review (Dec 3, 2026):** Sniper watches consume the latest sensor states from the existing setup composition pass. Waterfall computes watch metrics on the required 97 candles and preserves the full historical cooldown scan when needed. Explicit risk-budget sizing rejections now reach the message queue with the original stake decision, minimum stake, and available policy score.

@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import TYPE_CHECKING, Any, TypeGuard
+from zoneinfo import ZoneInfo
 
 from cachetools import TTLCache
 from pandas import DataFrame
@@ -15,6 +16,7 @@ from freqtrade.enums import RunMode
 from freqtrade.persistence import Order, Trade
 from freqtrade.util.datetime_helpers import dt_now
 from strategies.mtf_sniper.core.contracts import RiskAuthorization
+from strategies.mtf_sniper.core.watch_text import WATCH_TEXT
 from strategies.mtf_sniper.directional.setup_recipes import default_sniper_recipes
 from strategies.mtf_sniper.signals.momentum_radar import MomentumRadar
 from strategies.mtf_sniper.signals.sensors.anomaly_waterfall import WaterfallMomentumSensor
@@ -29,11 +31,11 @@ _TRADE_MODES = (RunMode.DRY_RUN, RunMode.LIVE)
 _CANDLE_DURATION = timedelta(minutes=15)
 _WATCH_WINDOW = timedelta(hours=3)
 _SNIPER_PART_LABELS = {
-    "structure": "15m price structure",
-    "mtf": "multi-timeframe alignment",
-    "macro": "macro filter",
-    "macro_floor": "macro and floor filter",
-    "safety": "safety filters",
+    "structure": WATCH_TEXT["structure"],
+    "mtf": WATCH_TEXT["mtf"],
+    "macro": WATCH_TEXT["macro"],
+    "macro_floor": WATCH_TEXT["macro_floor"],
+    "safety": WATCH_TEXT["safety"],
 }
 _MARKDOWN = str.maketrans({"_": " ", "*": "", "`": "", "[": "(", "]": ")"})
 
@@ -164,15 +166,14 @@ class SignalAlerts:
         side: str,
         setup: str,
         closed_at: datetime,
-        close: float,
+        title: str,
         details: Sequence[str],
     ) -> None:
-        timestamp = closed_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
-        detail = "\n".join(f"• {reason}" for reason in details)
+        timestamp = closed_at.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%H:%M %d/%m/%Y")
+        detail = "\n".join(details)
+        mode = WATCH_TEXT["dry_run"] if dp.runmode == RunMode.DRY_RUN else WATCH_TEXT["live"]
         dp.send_msg(
-            f"{_mode(dp)} | Watching | {pair} {side.upper()} | {setup}\n"
-            f"15m close {timestamp} | {close:g}\n"
-            f"{detail}\nWatch window 3h."
+            WATCH_TEXT["watch_header"].format(title, setup, side.upper(), mode, timestamp, detail)
         )
         self._last_watch[(pair, setup)] = closed_at
 
@@ -193,17 +194,29 @@ class SignalAlerts:
                 continue
             missing = [name for name in recipe.required_sensors if not sensor_states[name]]
             if len(missing) == 1:
-                part = missing[0].removeprefix(f"{recipe.side}_")
-                pending = _SNIPER_PART_LABELS.get(part, _display(part))
                 total = len(recipe.required_sensors)
+                checklist = []
+                for name in sorted(recipe.required_sensors):
+                    part = name.removeprefix(f"{recipe.side}_")
+                    mark = "✅" if sensor_states[name] else "❌"
+                    label = _SNIPER_PART_LABELS.get(part, _display(part))
+                    status = WATCH_TEXT["passed" if sensor_states[name] else "pending"]
+                    checklist.append(f"{mark} *{label}* — {status}")
+                pending_part = missing[0].removeprefix(f"{recipe.side}_")
+                pending = _SNIPER_PART_LABELS.get(pending_part, _display(pending_part))
+                checklist.append(WATCH_TEXT["pending_sniper"].format(pending.lower()))
+                asset = pair.split("/", 1)[0]
+                title = WATCH_TEXT["watch_progress"].format(
+                    asset, recipe.side.upper(), total - 1, total
+                )
                 self._send_watch(
                     dp,
                     pair,
                     recipe.side,
                     setup,
                     closed_at,
-                    float(candle["close"]),
-                    [f"{total - 1}/{total} setup conditions met; awaiting {pending}"],
+                    title,
+                    checklist,
                 )
 
     def _waterfall_watch(
@@ -227,9 +240,21 @@ class SignalAlerts:
         if not reasons:
             return
 
-        self._send_watch(
-            dp, pair, "short", "Waterfall", closed_at, float(frame["close"].iat[latest]), reasons
-        )
+        title_key = "surge_title"
+        if WATCH_TEXT["breakout"] in reasons:
+            title_key = (
+                "floor_test_title"
+                if any(
+                    line.startswith(WATCH_TEXT["floor_touched"].split("{", 1)[0])
+                    for line in reasons
+                )
+                else "breakout_title"
+            )
+        title = WATCH_TEXT[title_key].format(pair.split("/", 1)[0])
+        details = [
+            line for line in reasons if line not in (WATCH_TEXT["breakout"], WATCH_TEXT["surge"])
+        ]
+        self._send_watch(dp, pair, "short", "Waterfall", closed_at, title, details)
 
     def authorization_rejected(
         self,

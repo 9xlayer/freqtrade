@@ -1,6 +1,8 @@
 # Progress
 
 ## What works
+**Telegram watch checklist (Dec 3, 2026):** The approved Vietnamese templates reproduced the BTC 16:30 ICT Waterfall watch on Dec 3 and both Long and Short Sniper examples. The 50-candle replay preserved Radar triggers, entry masks, tags, and outcome alerts. All 424 tests passed. Coolify deployment is handled by the operator.
+
 **Telegram environment validation (Dec 3, 2026):** Docker Compose rendering followed by the Freqtrade environment parser resolved unset and empty custom-message values to boolean `false` and a configured `true` to boolean `true`. The Pi container still had the previous runtime environment at the end of verification.
 
 **Alert optimization verification (Dec 3, 2026):** Covered single-pass sensor collection on the mask path, fresh state on the event fallback, and deduplicated risk-sizing rejection notifications. Replayed the BTC/ETH incident and both Sniper watch examples with matching Radar triggers, entry masks, tags, and existing outcome notifications. The full strategy and architecture suite passed 424 tests.
