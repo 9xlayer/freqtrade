@@ -1,6 +1,12 @@
 # Active Context
 
 ## Current focus
+**Alert pipeline review (Dec 3, 2026):** Sniper watches consume the latest sensor states from the existing setup composition pass. Waterfall computes watch metrics on the required 97 candles and preserves the full historical cooldown scan when needed. Explicit risk-budget sizing rejections now reach the message queue with the original stake decision, minimum stake, and available policy score.
+
+**Sniper setup watches (Dec 3, 2026):** `MTF_SIGNAL_ALERTS=watch` also watches Long Sniper and Short Sniper when exactly one required live sensor group is missing on the latest closed candle. Each message names that group. Watches expire after three hours per pair and setup, and a same-side entry signal takes precedence. Waterfall still uses the Radar measurements and cooldown. No deployment change has been made.
+
+**Waterfall watch mode (Dec 3, 2026):** `MTF_SIGNAL_ALERTS=watch` adds an optional BTC/ETH Waterfall watch using the existing Radar measurements and thresholds. It reports a pending surge or breakout condition, or the remaining Radar cooldown for a complete but suppressed trigger. Evaluated Waterfall candidates and active short signals use the normal outcome path. The watch is limited to one message per pair per three hours and has only been replayed locally.
+
 **Entry outcome notifications (Dec 3, 2026):** `MTF_SIGNAL_ALERTS=1` enables BTC/ETH notifications for the first entry fill and for evaluated signals refused by policy, cooldown or conflict, risk authorization, or JEV. Rejections display the available policy score, JEV confidence when scored, and the reported reasons. Both outcomes use the strategy message queue. See `docker/README.md` for the Telegram settings.
 
 **Waterfall flash-crash experiment (Dec 3, 2026):** An isolated closed-15m impulse detector with a separate radar cooldown produced BTC and ETH short signals at 05:15 UTC in the Pi candle replay. Native JEV scored both 0.65. Removing only the native floor-proximity penalty for the validated flash-crash tag raised both to 0.75. Keep both variants experimental because the historical A/B reduced profit and increased drawdown. Experiment scripts and results are in `/tmp/waterfall-crash.rFF0UW`.

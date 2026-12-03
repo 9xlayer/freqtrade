@@ -109,8 +109,11 @@ class SetupComposer:
         candidate_builder: Any | None = None,
         dropped: list[dict] | None = None,
         trigger_events_out: list[TriggerEvent] | None = None,
+        latest_sensor_states: dict[str, bool] | None = None,
     ) -> list[TradeCandidate]:
         """Compose registered setups from a SensorSuite via vectorized masks or event fallback."""
+        if latest_sensor_states is not None:
+            latest_sensor_states.clear()
         sensors = list(sensor_suite.sensors)
         if not sensors:
             return []
@@ -126,9 +129,14 @@ class SetupComposer:
                     candidate_builder=candidate_builder,
                     dropped=dropped,
                     trigger_events_out=trigger_events_out,
+                    latest_sensor_states=latest_sensor_states,
                 )
             sensor_masks[sensor.name] = np.asarray(mask, dtype=bool)
 
+        if latest_sensor_states is not None and not dataframe.empty:
+            latest_sensor_states.update(
+                (name, bool(mask[-1])) for name, mask in sensor_masks.items()
+            )
         return self._compose_from_masks(sensors, sensor_masks, dataframe, pair)
 
     def _compose_suite_via_events(
@@ -140,12 +148,19 @@ class SetupComposer:
         candidate_builder: Any | None = None,
         dropped: list[dict] | None = None,
         trigger_events_out: list[TriggerEvent] | None = None,
+        latest_sensor_states: dict[str, bool] | None = None,
     ) -> list[TradeCandidate]:
         from strategies.mtf_sniper.signals.candidate_builder import CandidateBuilder
 
         events = sensor_suite.scan(dataframe, pair)
         if trigger_events_out is not None:
             trigger_events_out.extend(events)
+        if latest_sensor_states is not None and not dataframe.empty:
+            latest = len(dataframe) - 1
+            present = {event.sensor_name for event in events if event.candle_index == latest}
+            latest_sensor_states.update(
+                (sensor.name, sensor.name in present) for sensor in sensor_suite.sensors
+            )
         complete_sets = {
             side: tuple(r.required_sensors for r in recs if not r.is_anomaly)
             for side, recs in self._recipes_by_side.items()

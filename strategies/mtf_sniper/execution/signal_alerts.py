@@ -1,11 +1,11 @@
-"""Notify users about strategy entry outcomes through Freqtrade's message queue."""
+"""Queue strategy entry outcomes and optional setup watch notifications."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from math import isfinite
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from cachetools import TTLCache
 from pandas import DataFrame
@@ -15,6 +15,9 @@ from freqtrade.enums import RunMode
 from freqtrade.persistence import Order, Trade
 from freqtrade.util.datetime_helpers import dt_now
 from strategies.mtf_sniper.core.contracts import RiskAuthorization
+from strategies.mtf_sniper.directional.setup_recipes import default_sniper_recipes
+from strategies.mtf_sniper.signals.momentum_radar import MomentumRadar
+from strategies.mtf_sniper.signals.sensors.anomaly_waterfall import WaterfallMomentumSensor
 
 
 if TYPE_CHECKING:
@@ -24,6 +27,14 @@ if TYPE_CHECKING:
 _PAIRS = frozenset({"BTC/USDT:USDT", "ETH/USDT:USDT"})
 _TRADE_MODES = (RunMode.DRY_RUN, RunMode.LIVE)
 _CANDLE_DURATION = timedelta(minutes=15)
+_WATCH_WINDOW = timedelta(hours=3)
+_SNIPER_PART_LABELS = {
+    "structure": "15m price structure",
+    "mtf": "multi-timeframe alignment",
+    "macro": "macro filter",
+    "macro_floor": "macro and floor filter",
+    "safety": "safety filters",
+}
 _MARKDOWN = str.maketrans({"_": " ", "*": "", "`": "", "[": "(", "]": ")"})
 
 
@@ -35,9 +46,16 @@ def _mode(dp: DataProvider) -> str:
     return "Dry run" if dp.runmode == RunMode.DRY_RUN else "Live"
 
 
+def supports_signal_alerts(dp: DataProvider | None, pair: str) -> TypeGuard[DataProvider]:
+    return dp is not None and dp.runmode in _TRADE_MODES and pair in _PAIRS
+
+
 class SignalAlerts:
-    def __init__(self) -> None:
+    def __init__(self, *, watch_sniper: bool = False, watch_waterfall: bool = False) -> None:
         self._sent: TTLCache[tuple[Any, ...], bool] = TTLCache(maxsize=512, ttl=86400)
+        self.watch_sniper = watch_sniper
+        self._watch_waterfall = watch_waterfall
+        self._last_watch: dict[tuple[str, str], datetime] = {}
 
     def _send(self, dp: DataProvider, key: tuple[Any, ...], message: str) -> None:
         if key not in self._sent:
@@ -70,9 +88,15 @@ class SignalAlerts:
         )
 
     def candle_rejections(
-        self, dp: DataProvider | None, pair: str, frame: DataFrame, result: EntryPipelineResult
+        self,
+        dp: DataProvider | None,
+        pair: str,
+        frame: DataFrame,
+        result: EntryPipelineResult,
+        *,
+        latest_sensor_states: Mapping[str, bool] | None = None,
     ) -> None:
-        if dp is None or dp.runmode not in _TRADE_MODES or pair not in _PAIRS:
+        if not supports_signal_alerts(dp, pair):
             return
         if frame.empty or "date" not in frame:
             return
@@ -124,6 +148,89 @@ class SignalAlerts:
                 policy.score,
             )
 
+        if self._watch_waterfall:
+            self._waterfall_watch(dp, pair, frame, result, closed_at)
+        if self.watch_sniper and latest_sensor_states:
+            self._sniper_watch(dp, pair, frame, latest_sensor_states, closed_at)
+
+    def _watch_available(self, pair: str, setup: str, closed_at: datetime) -> bool:
+        previous = self._last_watch.get((pair, setup))
+        return previous is None or closed_at - previous >= _WATCH_WINDOW
+
+    def _send_watch(
+        self,
+        dp: DataProvider,
+        pair: str,
+        side: str,
+        setup: str,
+        closed_at: datetime,
+        close: float,
+        details: Sequence[str],
+    ) -> None:
+        timestamp = closed_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        detail = "\n".join(f"• {reason}" for reason in details)
+        dp.send_msg(
+            f"{_mode(dp)} | Watching | {pair} {side.upper()} | {setup}\n"
+            f"15m close {timestamp} | {close:g}\n"
+            f"{detail}\nWatch window 3h."
+        )
+        self._last_watch[(pair, setup)] = closed_at
+
+    def _sniper_watch(
+        self,
+        dp: DataProvider,
+        pair: str,
+        frame: DataFrame,
+        sensor_states: Mapping[str, bool],
+        closed_at: datetime,
+    ) -> None:
+        candle = frame.iloc[-1]
+        for recipe in default_sniper_recipes():
+            setup = f"{recipe.side.title()} Sniper"
+            if candle[f"enter_{recipe.side}"] or not self._watch_available(pair, setup, closed_at):
+                continue
+            if not recipe.required_sensors <= sensor_states.keys():
+                continue
+            missing = [name for name in recipe.required_sensors if not sensor_states[name]]
+            if len(missing) == 1:
+                part = missing[0].removeprefix(f"{recipe.side}_")
+                pending = _SNIPER_PART_LABELS.get(part, _display(part))
+                total = len(recipe.required_sensors)
+                self._send_watch(
+                    dp,
+                    pair,
+                    recipe.side,
+                    setup,
+                    closed_at,
+                    float(candle["close"]),
+                    [f"{total - 1}/{total} setup conditions met; awaiting {pending}"],
+                )
+
+    def _waterfall_watch(
+        self,
+        dp: DataProvider,
+        pair: str,
+        frame: DataFrame,
+        result: EntryPipelineResult,
+        closed_at: datetime,
+    ) -> None:
+        if not self._watch_available(pair, "Waterfall", closed_at):
+            return
+        latest = len(frame) - 1
+        if frame["enter_short"].iat[latest] or any(
+            candidate.candle_index == latest and candidate.primary_sensor == "waterfall_drop"
+            for candidate in result.candidates
+        ):
+            return
+
+        reasons = MomentumRadar.short_watch_reasons(frame, WaterfallMomentumSensor.cooldown_bars)
+        if not reasons:
+            return
+
+        self._send_watch(
+            dp, pair, "short", "Waterfall", closed_at, float(frame["close"].iat[latest]), reasons
+        )
+
     def authorization_rejected(
         self,
         dp: DataProvider | None,
@@ -135,7 +242,7 @@ class SignalAlerts:
         candidate: Mapping[str, Any],
         jev: Mapping[str, Any],
     ) -> None:
-        if dp is None or dp.runmode not in _TRADE_MODES or pair not in _PAIRS:
+        if not supports_signal_alerts(dp, pair):
             return
         veto = (
             jev.get("approved") is False
@@ -150,8 +257,30 @@ class SignalAlerts:
             dp, pair, side, setup, at, stage, reasons, candidate.get("policy_score"), confidence
         )
 
+    def sizing_rejected(
+        self,
+        dp: DataProvider,
+        pair: str,
+        side: str,
+        setup: str,
+        at: datetime,
+        stake: float,
+        min_stake: float,
+        policy_score: float | None,
+    ) -> None:
+        self._reject(
+            dp,
+            pair,
+            side,
+            setup,
+            at,
+            "Risk sizing",
+            [f"Risk-capped stake {stake:.2f} is below minimum stake {min_stake:.2f}"],
+            policy_score,
+        )
+
     def entry_filled(self, dp: DataProvider | None, pair: str, trade: Trade, order: Order) -> None:
-        if dp is None or dp.runmode not in _TRADE_MODES or pair not in _PAIRS:
+        if not supports_signal_alerts(dp, pair):
             return
         if (
             order.ft_order_side != trade.entry_side

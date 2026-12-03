@@ -445,11 +445,19 @@ class TestSetupComposerComposeSuiteParity(unittest.TestCase):
         suite = SensorSuite.from_sensors(_EventOnlyShortSensor())
         composer = SetupComposer(drop_anomalies=False)
         events_out: list = []
+        states: dict[str, bool] = {"stale": True}
         cands = composer.compose_suite(
-            suite, df, "BTC/USDT:USDT", trigger_events_out=events_out
+            suite,
+            df,
+            "BTC/USDT:USDT",
+            trigger_events_out=events_out,
+            latest_sensor_states=states,
         )
         self.assertEqual([e.candle_index for e in events_out], [120])
         self.assertEqual([c.candle_index for c in cands], [120])
+        self.assertEqual(states, {"waterfall_drop": False})
+        composer.compose_suite(suite, df.iloc[:121], "BTC/USDT:USDT", latest_sensor_states=states)
+        self.assertEqual(states, {"waterfall_drop": True})
 
     def test_context_sensor_parity_between_vectorized_and_event_paths(self):
         from strategies.mtf_sniper.directional.setup_composer import SetupComposer

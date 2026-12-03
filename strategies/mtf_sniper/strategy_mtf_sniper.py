@@ -18,7 +18,7 @@ from freqtrade.strategy import (
 )
 from freqtrade.strategy.strategy_wrapper import strategy_safe_wrapper
 from strategies.mtf_sniper import STRATEGY_VERSION
-from strategies.mtf_sniper.execution.signal_alerts import SignalAlerts
+from strategies.mtf_sniper.execution.signal_alerts import SignalAlerts, supports_signal_alerts
 from strategies.mtf_sniper.market import indicators as market_indicators
 
 
@@ -197,7 +197,15 @@ class StrategyMTFSniper(IStrategy):
     def bot_start(self, **kwargs) -> None:
         self._load_external_config()
         self._init_telemetry()
-        self._signal_alerts = SignalAlerts() if os.environ.get("MTF_SIGNAL_ALERTS") == "1" else None
+        alert_mode = os.environ.get("MTF_SIGNAL_ALERTS")
+        self._signal_alerts = (
+            SignalAlerts(
+                watch_sniper=alert_mode == "watch",
+                watch_waterfall=alert_mode == "watch" and self.enable_waterfall,
+            )
+            if alert_mode in {"1", "watch"}
+            else None
+        )
         # Force risk / decision rebuild with effective fingerprint
         self._risk_engine = None
         self._decision_adapter = None
@@ -382,10 +390,33 @@ class StrategyMTFSniper(IStrategy):
                     f"[RiskBudget] {pair}: capped stake {stake:.2f} < min_stake {min_stake:.2f} "
                     "— rejecting entry instead of breaching risk budget."
                 )
+                if self._signal_alerts:
+                    strategy_safe_wrapper(self._notify_sizing_rejected, supress_error=True)(
+                        pair, side, entry_tag, current_time, stake, min_stake
+                    )
                 return 0.0
             if min_stake <= max_stake:
                 return min_stake
         return stake
+
+    def _notify_sizing_rejected(
+        self,
+        pair: str,
+        side: str,
+        entry_tag: str | None,
+        at: datetime,
+        stake: float,
+        min_stake: float,
+    ) -> None:
+        alerts = self._signal_alerts
+        dp = getattr(self, "dp", None)
+        if alerts is None or not supports_signal_alerts(dp, pair):
+            return
+        candidate_id = self._resolve_candidate_id(pair, side, entry_tag, at)
+        candidate = self._lookup_accepted_candidate_meta(pair, candidate_id)
+        alerts.sizing_rejected(
+            dp, pair, side, entry_tag or "", at, stake, min_stake, candidate.get("policy_score")
+        )
 
     stoploss = -0.28
     use_custom_stoploss = True

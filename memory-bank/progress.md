@@ -1,6 +1,12 @@
 # Progress
 
 ## What works
+**Alert optimization verification (Dec 3, 2026):** Covered single-pass sensor collection on the mask path, fresh state on the event fallback, and deduplicated risk-sizing rejection notifications. Replayed the BTC/ETH incident and both Sniper watch examples with matching Radar triggers, entry masks, tags, and existing outcome notifications. The full strategy and architecture suite passed 424 tests.
+
+**Sniper watch replay (Dec 3, 2026):** On Pi snapshot data, BTC Short Sniper reported missing multi-timeframe alignment at the Nov 29 21:30 UTC close. On local Binance futures history, BTC Long Sniper reported missing 15-minute price structure at the Nov 5 04:45 UTC close. The 50-candle incident replay preserved Radar triggers, entry masks, tags, and outcome alerts. The strategy and architecture suite passed 423 tests.
+
+**Waterfall watch replay (Dec 3, 2026):** The Radar-derived watch was replayed over 50 closed BTC/ETH pair-candles from the Pi. Radar triggers matched the previous implementation, and entry masks, tags, and outcome messages matched with watches disabled and enabled. BTC queued a Radar cooldown watch at the 05:15 UTC close. ETH queued the scored policy rejection at 05:30 UTC and a cooldown watch for a later impulse at 05:45 UTC. The architecture and strategy suite passed all 421 tests.
+
 **Entry outcome notification verification (Dec 3, 2026):** Replayed the Pi's Dec 3 BTC/ETH candles with outcome notifications disabled and enabled. BTC reported a Waterfall policy rejection with a 0.90 score on the 04:45 UTC candle. ETH reported a 0.94 score and three distinct rejection reasons on the 05:15 UTC candle. Entry masks and tags matched between runs. Tests cover recorded fills, JEV veto reporting, score availability, and deduplication. Deployment on Pi remains pending.
 
 **Waterfall flash-crash A/B (Dec 3, 2026):** Native Freqtrade backtests from Jan 1, 2022 through Nov 24, 2026 with a 100 USDT nominal stake returned 320 trades, +2,064.24 USDT and 10.27% max drawdown for baseline, 341 / +1,998.22 / 12.06% for the Waterfall-only variant, and 347 / +1,971.68 / 12.47% for Waterfall plus the native JEV floor-penalty exception. The last variant added 26 flash-tagged trades totaling −89.90 USDT. A 1-minute detail backtest of the Dec 3 selloff produced two simulated shorts at 05:30 UTC for +12.62 USDT, including an ETH exit forced by the end of the sample. No trading code or Pi configuration was changed.

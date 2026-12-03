@@ -45,11 +45,23 @@ configuration. Keep `telegram.enabled` set to `true` and
 Allow strategy messages by setting `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES=true`
 in Coolify or `telegram.allow_custom_messages` to `true` in the mounted config.
 
+Use `MTF_SIGNAL_ALERTS=watch` to add BTC/ETH **Watching** messages to the same entry
+outcome alerts. Long Sniper and Short Sniper watches use the live sensor masks on the
+closed 15-minute candle and name the remaining condition when three of the four required
+setup conditions pass. A same-side entry signal takes precedence. Waterfall watches use
+the existing Radar conditions. A bearish surge watch identifies which of the volume and ATR
+conditions remains unmet. A 24-hour breakout watch identifies insufficient volume below
+the floor or a wick through the floor that still needs a close below it. A complete
+Radar trigger can report the remaining short cooldown. An evaluated Waterfall candidate
+or active short entry skips the watch and proceeds through the usual decision path.
+Each pair and setup has a 3-hour watch window that suppresses repeat alerts while the bot runs.
+
 - **Entry filled** reports the first entry fill, its direction, setup, and fill price.
 - **Entry rejected** reports the setup, the rejecting stage, and its reasons. A policy
   score is shown when available. JEV confidence is labeled separately on a scored veto.
   The alert covers evaluated policy candidates on the latest closed candle, signal
-  cooldown or conflict, and risk or JEV refusals in the strategy's confirmation callback.
+  cooldown or conflict, risk-budget sizing below the minimum stake, and risk or JEV
+  refusals in the strategy's confirmation callback.
 
 Rejections are deduplicated per pair, direction, setup, stage, and 15-minute bucket while
 the bot runs. The feature emits strategy decisions and recorded fills. Exchange and

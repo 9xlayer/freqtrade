@@ -128,7 +128,13 @@ class EntryPipeline:
             ),
         )
 
-    def run(self, dataframe: pd.DataFrame, pair: str) -> EntryPipelineResult:
+    def run(
+        self,
+        dataframe: pd.DataFrame,
+        pair: str,
+        *,
+        latest_sensor_states: dict[str, bool] | None = None,
+    ) -> EntryPipelineResult:
         """Scan sensors, compose setups, evaluate policies."""
         self.candidate_builder.reset()
         rejected: list[dict] = []
@@ -141,6 +147,7 @@ class EntryPipeline:
             candidate_builder=self.candidate_builder,
             dropped=rejected,
             trigger_events_out=events,
+            latest_sensor_states=latest_sensor_states,
         )
 
         rows_by_index: dict[int, dict[str, Any]] = {}
@@ -233,7 +240,9 @@ def apply_entry_pipeline(
         return dataframe
 
     pipeline = EntryPipeline.live(strategy)
-    result = pipeline.run(dataframe, pair)
+    alerts = getattr(strategy, "_signal_alerts", None)
+    latest_sensor_states: dict[str, bool] | None = {} if alerts and alerts.watch_sniper else None
+    result = pipeline.run(dataframe, pair, latest_sensor_states=latest_sensor_states)
 
     cand_long = result.enter_long.fillna(False).astype(bool)
     cand_short = result.enter_short.fillna(False).astype(bool)
@@ -268,9 +277,9 @@ def apply_entry_pipeline(
     dataframe["enter_long"] = enter_long_out
     dataframe["enter_tag"] = tag_out
 
-    if alerts := getattr(strategy, "_signal_alerts", None):
+    if alerts:
         strategy_safe_wrapper(alerts.candle_rejections, supress_error=True)(
-            strategy.dp, pair, dataframe, result
+            strategy.dp, pair, dataframe, result, latest_sensor_states=latest_sensor_states
         )
 
     # Correlate only surviving post-cooldown / post-conflict candidates so suppressed
