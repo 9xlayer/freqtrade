@@ -1,6 +1,10 @@
 # Active Context
 
 ## Current focus
+**Waterfall rejection measurements (Dec 3, 2026):** Waterfall rejection alerts can display measured EMA50 climax distances, RSI, and EMA21 distance with the thresholds evaluated by policy.
+
+**Telegram rejection explanations (Dec 3, 2026):** Telegram displays Vietnamese explanations for standard rejection codes. The original codes remain available to telemetry.
+
 **Telegram watch checklist (Dec 3, 2026):** Vietnamese Telegram watch previews use a checklist of met and pending conditions. Policy and JEV scores remain available when evaluated.
 
 **Pi Compose startup fix (Dec 3, 2026):** The deployed alert image restarted when an empty Telegram custom-messages environment value overrode the mounted boolean. The Compose definition now explicitly interpolates `FREQTRADE__TELEGRAM__ALLOW_CUSTOM_MESSAGES` with a `false` fallback. Set it to `true` in Coolify to enable strategy messages. This fix is local and awaits release.

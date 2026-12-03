@@ -1,6 +1,10 @@
 # Progress
 
 ## What works
+**Waterfall rejection measurements (Dec 3, 2026):** Replayed BTC at 16:45 ICT. The policy kept its 0.94 score and rejection and the formatter reported all four measured threshold violations. All 424 tests passed.
+
+**Telegram rejection explanations (Dec 3, 2026):** Verified direction-specific RSI wording and the Telegram rejection formatter. All 424 tests passed.
+
 **Telegram watch checklist (Dec 3, 2026):** The approved Vietnamese templates reproduced the BTC 16:30 ICT Waterfall watch on Dec 3 and both Long and Short Sniper examples. The 50-candle replay preserved Radar triggers, entry masks, tags, and outcome alerts. All 424 tests passed. Coolify deployment is handled by the operator.
 
 **Telegram environment validation (Dec 3, 2026):** Docker Compose rendering followed by the Freqtrade environment parser resolved unset and empty custom-message values to boolean `false` and a configured `true` to boolean `true`. The Pi container still had the previous runtime environment at the end of verification.

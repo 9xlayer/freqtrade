@@ -174,6 +174,7 @@ class EntryPipeline:
                         "reasons": list(result.reasons),
                         "setup": result.metadata.get("setup"),
                         "policy_score": result.score,
+                        "rejection_details": result.metadata.get("rejection_details"),
                     }
                 )
                 continue

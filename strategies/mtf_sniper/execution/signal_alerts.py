@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from math import isfinite
 from typing import TYPE_CHECKING, Any, TypeGuard
 from zoneinfo import ZoneInfo
@@ -16,7 +16,7 @@ from freqtrade.enums import RunMode
 from freqtrade.persistence import Order, Trade
 from freqtrade.util.datetime_helpers import dt_now
 from strategies.mtf_sniper.core.contracts import RiskAuthorization
-from strategies.mtf_sniper.core.watch_text import WATCH_TEXT
+from strategies.mtf_sniper.core.watch_text import REJECTION_TEXT, WATCH_TEXT
 from strategies.mtf_sniper.directional.setup_recipes import default_sniper_recipes
 from strategies.mtf_sniper.signals.momentum_radar import MomentumRadar
 from strategies.mtf_sniper.signals.sensors.anomaly_waterfall import WaterfallMomentumSensor
@@ -75,18 +75,53 @@ class SignalAlerts:
         reasons: Sequence[str],
         policy_score: float | None,
         jev_score: float | None = None,
+        rejection_details: Mapping[str, Sequence[tuple[str, float, float]]] | None = None,
     ) -> None:
-        timestamp = at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+        timestamp = at.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%H:%M %d/%m/%Y")
         key = ("reject", pair, side, setup, stage, int(at.timestamp()) // 900)
-        detail = "\n".join(f"• {_display(reason)}" for reason in dict.fromkeys(reasons))
-        score = f"{policy_score:.2f}/1" if policy_score is not None else "unavailable"
-        jev = f" | JEV confidence {jev_score:.2f}/1" if jev_score is not None else ""
+        descriptions = []
+        for reason in reasons:
+            measurements = (rejection_details or {}).get(reason, ())
+            descriptions.extend(
+                REJECTION_TEXT[label].format(
+                    f"{actual:.2f}".replace(".", ","), f"{limit:g}".replace(".", ",")
+                )
+                for label, actual, limit in measurements
+                if label in REJECTION_TEXT
+            )
+            if not measurements or reasons.count(reason) > 1:
+                descriptions.append(
+                    _display(
+                        REJECTION_TEXT.get(f"{reason}:{side}", REJECTION_TEXT.get(reason, reason))
+                    )
+                )
+        detail = "\n".join(f"• {description}" for description in dict.fromkeys(descriptions))
+        score = (
+            f"{policy_score:.2f}".replace(".", ",") + "/1"
+            if policy_score is not None
+            else REJECTION_TEXT["unavailable"]
+        )
+        jev = (
+            REJECTION_TEXT["jev_score"].format(f"{jev_score:.2f}".replace(".", ","))
+            if jev_score is not None
+            else ""
+        )
+        mode = WATCH_TEXT["dry_run" if dp.runmode == RunMode.DRY_RUN else "live"]
         self._send(
             dp,
             key,
-            f"{_mode(dp)} | Entry rejected | {pair} {side.upper()}\n"
-            f"{_display(setup) or 'Entry signal'} | {_display(stage)} | {timestamp}\n"
-            f"Policy score {score}{jev}\n{detail or 'Reason unavailable'}",
+            REJECTION_TEXT["header"].format(
+                pair,
+                side.upper(),
+                REJECTION_TEXT.get(f"setup:{setup}", _display(setup))
+                or REJECTION_TEXT["entry_signal"],
+                REJECTION_TEXT.get(f"stage:{stage}", _display(stage)),
+                mode,
+                timestamp,
+                score,
+                jev,
+                detail or REJECTION_TEXT["reason_unavailable"],
+            ),
         )
 
     def candle_rejections(
@@ -122,6 +157,7 @@ class SignalAlerts:
                     "Policy",
                     rejection["reasons"],
                     rejection["policy_score"],
+                    rejection_details=rejection.get("rejection_details"),
                 )
 
         for candidate, policy in result.accepted:

@@ -47,9 +47,10 @@ def test_policy_rejection_reports_score_and_reason_once(monkeypatch):
     alerts.candle_rejections(dp, PAIR, frame, result)
     dp.send_msg.assert_called_once()
     message = dp.send_msg.call_args.args[0]
-    assert "Entry rejected | BTC/USDT:USDT SHORT" in message
-    assert "Policy score 0.94/1" in message
-    assert "REJECT RSI OVEREXTENDED" in message
+    assert "Bị từ chối | BTC/USDT:USDT SHORT" in message
+    assert "Điểm policy: 0,94/1" in message
+    assert "RSI đã xuống quá thấp" in message
+    assert "REJECT RSI" not in message
 
     dp.reset_mock()
     monkeypatch.setattr(signal_alerts, "dt_now", lambda: CLOSED_AT + timedelta(minutes=15))
@@ -129,8 +130,8 @@ def test_waterfall_watch_skips_candle_with_an_evaluated_setup(waterfall_impulse_
     )
     SignalAlerts(watch_waterfall=True).candle_rejections(dp, PAIR, frame, result)
     dp.send_msg.assert_called_once()
-    assert "Entry rejected" in dp.send_msg.call_args.args[0]
-    assert "Policy score 0.94/1" in dp.send_msg.call_args.args[0]
+    assert "Bị từ chối" in dp.send_msg.call_args.args[0]
+    assert "Điểm policy: 0,94/1" in dp.send_msg.call_args.args[0]
 
 
 def test_waterfall_watch_reports_actual_radar_cooldown(waterfall_impulse_frame):
@@ -208,9 +209,9 @@ def test_sniper_watch_uses_required_sensor_masks(waterfall_impulse_frame, monkey
                 "ai_confidence": 0.65,
                 "ai_reasons": ["Extreme ATR volatility risk"],
             },
-            ("JEV |", "JEV confidence 0.65/1", "Extreme ATR volatility risk"),
+            ("JEV ·", "Độ tin cậy JEV: 0,65/1", "Extreme ATR volatility risk"),
         ),
-        ({}, ("Risk portfolio", "OPEN POSITIONS LIMIT", "Policy score unavailable")),
+        ({}, ("Quản trị rủi ro danh mục", "OPEN POSITIONS LIMIT", "Điểm policy: Chưa có")),
     ],
 )
 def test_authorization_rejection_uses_actual_stage_and_scores(jev, expected):
@@ -240,7 +241,7 @@ def test_authorization_rejection_uses_actual_stage_and_scores(jev, expected):
     message = dp.send_msg.call_args.args[0]
     assert all(fragment in message for fragment in expected)
     if jev:
-        assert "Policy score 0.87/1" in message
+        assert "Điểm policy: 0,87/1" in message
 
 
 def test_entry_notification_requires_first_entry_fill():
@@ -310,7 +311,7 @@ def test_confirm_callback_preserves_jev_veto_and_reports_its_detail(monkeypatch)
     strategy._decision_adapter.evaluate.assert_called_once()
     strategy.dp.send_msg.assert_called_once()
     message = strategy.dp.send_msg.call_args.args[0]
-    assert "Policy score 0.94/1 | JEV confidence 0.65/1" in message
+    assert "Điểm policy: 0,94/1 | Độ tin cậy JEV: 0,65/1" in message
     assert "Extreme ATR volatility risk" in message
 
 
@@ -332,6 +333,6 @@ def test_risk_budget_stake_rejection_queues_outcome_without_changing_stake():
     assert strategy.custom_stake_amount(*args) == 0.0
     strategy.dp.send_msg.assert_called_once()
     message = strategy.dp.send_msg.call_args.args[0]
-    assert "Risk sizing" in message
-    assert "Policy score 0.91/1" in message
+    assert "Giới hạn vốn vào lệnh" in message
+    assert "Điểm policy: 0,91/1" in message
     assert "Risk-capped stake 12.00 is below minimum stake 20.00" in message

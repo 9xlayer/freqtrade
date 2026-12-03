@@ -215,7 +215,13 @@ class WaterfallShortPolicy:
     def _rel_dist_pct(close: float, ref: float) -> float:
         return ((close - ref) / ref * 100.0) if ref > 0.0 else 0.0
 
-    def _check_macro_and_regime(self, pair: str, row: Mapping[str, Any], close: float) -> list[str]:
+    def _check_macro_and_regime(
+        self,
+        pair: str,
+        row: Mapping[str, Any],
+        close: float,
+        details: dict[str, list[tuple[str, float, float]]],
+    ) -> list[str]:
         if (
             not math.isfinite(close)
             or close <= 0.0
@@ -262,11 +268,17 @@ class WaterfallShortPolicy:
             reasons.append(RejectionReasonCode.REJECT_REGIME_INCOMPATIBLE.value)
 
         if is_vacuum:
-            if (
-                dist_ema50_4h < wf_cfg.capitulation_climax_dist_ema50_4h
-                or dist_ema50_1d < wf_cfg.capitulation_climax_dist_ema50_1d
-            ):
-                reasons.append(RejectionReasonCode.REJECT_REGIME_INCOMPATIBLE.value)
+            climax_checks = (
+                ("waterfall_climax_4h", dist_ema50_4h, wf_cfg.capitulation_climax_dist_ema50_4h),
+                ("waterfall_climax_1d", dist_ema50_1d, wf_cfg.capitulation_climax_dist_ema50_1d),
+            )
+            failed = [
+                (key, -actual, -limit) for key, actual, limit in climax_checks if actual < limit
+            ]
+            if failed:
+                reason = RejectionReasonCode.REJECT_REGIME_INCOMPATIBLE.value
+                reasons.append(reason)
+                details[reason] = failed
         elif (
             dist_ema50_4h < wf_cfg.max_dist_ema50_4h
             or dist_ema50_1d < wf_cfg.max_dist_ema50_1d
@@ -287,7 +299,11 @@ class WaterfallShortPolicy:
         return reasons
 
     def _check_candle_and_floor(
-        self, pair: str, row: Mapping[str, Any], close: float
+        self,
+        pair: str,
+        row: Mapping[str, Any],
+        close: float,
+        details: dict[str, list[tuple[str, float, float]]],
     ) -> list[str]:
         if (
             not math.isfinite(close)
@@ -307,8 +323,11 @@ class WaterfallShortPolicy:
             if close_pos > wf_cfg.max_close_pos_ratio:
                 reasons.append(RejectionReasonCode.REJECT_CLOSE_POSITION_WEAK.value)
 
-        if read_finite_float(row, "rsi", 50.0) < wf_cfg.min_rsi:
-            reasons.append(RejectionReasonCode.REJECT_RSI_OVEREXTENDED.value)
+        rsi = read_finite_float(row, "rsi", 50.0)
+        if rsi < wf_cfg.min_rsi:
+            reason = RejectionReasonCode.REJECT_RSI_OVEREXTENDED.value
+            reasons.append(reason)
+            details[reason] = [("waterfall_rsi", rsi, wf_cfg.min_rsi)]
 
         ema_21 = row.get("ema_21")
         if ema_21 is not None and float(ema_21) > 0:
@@ -324,7 +343,9 @@ class WaterfallShortPolicy:
             )
             max_dist = wf_cfg.ema21_expanded_dist_pct if is_solid else wf_cfg.ema21_base_dist_pct
             if dist_pct > max_dist:
-                reasons.append(RejectionReasonCode.REJECT_EMA_DISTANCE_TOO_FAR.value)
+                reason = RejectionReasonCode.REJECT_EMA_DISTANCE_TOO_FAR.value
+                reasons.append(reason)
+                details[reason] = [("waterfall_ema21", dist_pct, max_dist)]
 
         reasons.extend(
             check_short_floor_gate(
@@ -371,8 +392,9 @@ class WaterfallShortPolicy:
             )
 
         close = float(row.get("close", 0.0) or 0.0)
-        reasons = self._check_macro_and_regime(candidate.pair, row, close)
-        reasons.extend(self._check_candle_and_floor(candidate.pair, row, close))
+        details: dict[str, list[tuple[str, float, float]]] = {}
+        reasons = self._check_macro_and_regime(candidate.pair, row, close, details)
+        reasons.extend(self._check_candle_and_floor(candidate.pair, row, close, details))
 
         short_score = float(
             candidate.raw_features.get("short_score", row.get("short_score", 0.0)) or 0.0
@@ -399,6 +421,7 @@ class WaterfallShortPolicy:
                     "setup": ShortSetup.WATERFALL_COLLAPSE.value,
                     "subsystem": "waterfall",
                     "short_score": short_score,
+                    "rejection_details": details,
                 },
             )
 
