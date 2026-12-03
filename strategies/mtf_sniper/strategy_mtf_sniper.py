@@ -16,7 +16,9 @@ from freqtrade.strategy import (
     IStrategy,
     informative,
 )
+from freqtrade.strategy.strategy_wrapper import strategy_safe_wrapper
 from strategies.mtf_sniper import STRATEGY_VERSION
+from strategies.mtf_sniper.execution.signal_alerts import SignalAlerts
 from strategies.mtf_sniper.market import indicators as market_indicators
 
 
@@ -59,6 +61,7 @@ class StrategyMTFSniper(IStrategy):
     _decision_ledger: Any = None
     _trade_ledger: Any = None
     _trade_ledger_recorded_ids: set | None = None
+    _signal_alerts: SignalAlerts | None = None
     enable_telemetry: bool = True
 
     @staticmethod
@@ -194,6 +197,7 @@ class StrategyMTFSniper(IStrategy):
     def bot_start(self, **kwargs) -> None:
         self._load_external_config()
         self._init_telemetry()
+        self._signal_alerts = SignalAlerts() if os.environ.get("MTF_SIGNAL_ALERTS") == "1" else None
         # Force risk / decision rebuild with effective fingerprint
         self._risk_engine = None
         self._decision_adapter = None
@@ -584,6 +588,7 @@ class StrategyMTFSniper(IStrategy):
                         "ai_confidence": 0.0,
                         "ai_model_version": None,
                         "market_regime": "INSUFFICIENT_DATA",
+                        "ai_reasons": ["Insufficient candle history for JEV"],
                     }
                 return {
                     "approved": True,
@@ -618,6 +623,7 @@ class StrategyMTFSniper(IStrategy):
                         "ai_confidence": v_conf,
                         "ai_model_version": v_model,
                         "market_regime": v_regime,
+                        "ai_reasons": [f"JEV returned status {v_status}"],
                     }
                 logger.warning(
                     f"[JEV AI] Fail-safe policy is 'allow' -> Bypass AI gate: status {v_status}"
@@ -641,6 +647,8 @@ class StrategyMTFSniper(IStrategy):
                     "ai_confidence": v_conf,
                     "ai_model_version": v_model,
                     "market_regime": v_regime,
+                    "ai_reasons": verdict.get("reasons") or [],
+                    "ai_score_available": verdict.get("confidence") is not None,
                 }
             return {
                 "approved": True,
@@ -661,6 +669,7 @@ class StrategyMTFSniper(IStrategy):
                     "ai_confidence": 0.0,
                     "ai_model_version": None,
                     "market_regime": "",
+                    "ai_reasons": ["JEV evaluation error and fail-closed mode"],
                 }
             logger.warning(f"[JEV AI] Fail-safe 'allow' -> Bypassing AI gate on exception: {e}")
             return {
@@ -862,6 +871,14 @@ class StrategyMTFSniper(IStrategy):
             if "_jev_confirm_entry" in getattr(self, "__dict__", {})
             else self._jev_confirm_entry_detail
         )
+        jev_details: dict[str, Any] = {}
+
+        def _confirm_jev() -> bool | dict[str, Any]:
+            verdict = jev_fn(pair, side, current_time, entry_tag=entry_tag)
+            if isinstance(verdict, dict):
+                jev_details.update(verdict)
+            return verdict
+
         auth = risk_engine.authorize_entry(
             strategy_name=self.__class__.__name__,
             pair=pair,
@@ -870,7 +887,7 @@ class StrategyMTFSniper(IStrategy):
             closed_trades=Trade.get_trades_proxy(is_open=False),
             open_trades=Trade.get_trades_proxy(is_open=True),
             get_price=_get_price,
-            jev_confirm=lambda: jev_fn(pair, side, current_time, entry_tag=entry_tag),
+            jev_confirm=_confirm_jev,
             entry_tag=entry_tag,
             sensors_triggered=[entry_tag] if entry_tag else [],
             policy_score=float(cand_meta.get("policy_score") or 0.0),
@@ -885,6 +902,10 @@ class StrategyMTFSniper(IStrategy):
             default_stoploss=float(pair_cfg.get("stoploss", self.stoploss)),
             wallet_equity=self._resolve_wallet_equity(),
         )
+        if not auth.is_approved and (alerts := self._signal_alerts):
+            strategy_safe_wrapper(alerts.authorization_rejected, supress_error=True)(
+                self.dp, pair, side, entry_tag or "", current_time, auth, cand_meta, jev_details
+            )
         return auth.is_approved
 
     def custom_exit(
@@ -1120,5 +1141,9 @@ class StrategyMTFSniper(IStrategy):
 
         if not is_exit_fill:
             self._handle_entry_fill(pair, trade, current_time, reg, trade_id, side, enter_tag)
+            if alerts := self._signal_alerts:
+                strategy_safe_wrapper(alerts.entry_filled, supress_error=True)(
+                    self.dp, pair, trade, order
+                )
         else:
             self._handle_exit_fill(pair, trade, order, current_time, reg, trade_id, side, enter_tag)

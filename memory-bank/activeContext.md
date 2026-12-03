@@ -1,6 +1,12 @@
 # Active Context
 
 ## Current focus
+**Entry outcome notifications (Dec 3, 2026):** `MTF_SIGNAL_ALERTS=1` enables BTC/ETH notifications for the first entry fill and for evaluated signals refused by policy, cooldown or conflict, risk authorization, or JEV. Rejections display the available policy score, JEV confidence when scored, and the reported reasons. Both outcomes use the strategy message queue. See `docker/README.md` for the Telegram settings.
+
+**Waterfall flash-crash experiment (Dec 3, 2026):** An isolated closed-15m impulse detector with a separate radar cooldown produced BTC and ETH short signals at 05:15 UTC in the Pi candle replay. Native JEV scored both 0.65. Removing only the native floor-proximity penalty for the validated flash-crash tag raised both to 0.75. Keep both variants experimental because the historical A/B reduced profit and increased drawdown. Experiment scripts and results are in `/tmp/waterfall-crash.rFF0UW`.
+
+**Pi flash-crash diagnosis (Dec 3, 2026):** The dry-run bot evaluated the Binance 15-minute candles through 07:00 UTC. Replay with the deployed fingerprint reproduced a BTC Waterfall regime rejection at 04:45 UTC and ETH regime, RSI, and EMA-distance rejections at 05:15 UTC. The BTC radar trigger started the 12-bar cooldown before policy evaluation and suppressed the 05:15 UTC impulse. A replay with a one-bar radar cooldown exposed the impulse to policy, which still rejected it. The failure to enter occurred before Decision Gate.
+
 **Live Readiness Checklist & Complete Removal of Legacy `jev_hunter_*` Naming (`v4.7.0-1w-regime`, Nov 27, 2026)**:
 - **Added `strategies/mtf_sniper/docs/LIVE_READINESS_CHECKLIST.md` (indexed in `docs/README.md`):** 5-phase pre-flight & go-live checklist covering Binance Futures account prerequisites (`One-way Mode`, `Single-Asset Mode`, `>= 500 USDT` wallet floor for BTC `MIN_NOTIONAL` under `0.25x` dual-scaled `risk_per_trade_pct=0.025`), archiving Dry-Run `tradesv3.sqlite` / JSONL ledgers (`--db-url` separation), rotating `api_server` default secrets, NTP sync (`-1021` guard), enabling `stoploss_on_exchange: true`, switching `entry_pricing`/`exit_pricing` to `"other"`, and first-trade / Kill-Switch verification.
 - **Standardized Waterfall & Decision Cache Naming (zero `jev_hunter_*` remnants in active code/docs):**

@@ -35,3 +35,20 @@ ls /freqtrade/strategies/mtf_sniper/strategy_mtf_sniper.py
 ls /freqtrade/config.mtf_sniper.json
 echo "$PYTHONPATH"   # /freqtrade
 ```
+
+## Entry outcome alerts
+
+Set `MTF_SIGNAL_ALERTS=1` in Compose or Coolify for BTC and ETH futures entry outcome
+notifications in live and dry-run mode. Alerts use the bot's existing Telegram
+configuration. Set `telegram.enabled` and `telegram.allow_custom_messages` to `true`
+and `telegram.notification_settings.strategy_msg` to `"on"` in the mounted config.
+
+- **Entry filled** reports the first entry fill, its direction, setup, and fill price.
+- **Entry rejected** reports the setup, the rejecting stage, and its reasons. A policy
+  score is shown when available. JEV confidence is labeled separately on a scored veto.
+  The alert covers evaluated policy candidates on the latest closed candle, signal
+  cooldown or conflict, and risk or JEV refusals in the strategy's confirmation callback.
+
+Rejections are deduplicated per pair, direction, setup, stage, and 15-minute bucket while
+the bot runs. The feature emits strategy decisions and recorded fills. Exchange and
+Freqtrade core events continue through the standard notification settings.

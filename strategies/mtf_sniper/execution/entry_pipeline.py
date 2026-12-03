@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from pandas import DataFrame
 
+from freqtrade.strategy.strategy_wrapper import strategy_safe_wrapper
 from strategies.mtf_sniper.core.contracts import (
     PolicyEvaluationResult,
     TradeCandidate,
@@ -165,6 +166,7 @@ class EntryPipeline:
                         "side": candidate.side.value,
                         "reasons": list(result.reasons),
                         "setup": result.metadata.get("setup"),
+                        "policy_score": result.score,
                     }
                 )
                 continue
@@ -265,6 +267,11 @@ def apply_entry_pipeline(
     dataframe["enter_short"] = enter_short_out
     dataframe["enter_long"] = enter_long_out
     dataframe["enter_tag"] = tag_out
+
+    if alerts := getattr(strategy, "_signal_alerts", None):
+        strategy_safe_wrapper(alerts.candle_rejections, supress_error=True)(
+            strategy.dp, pair, dataframe, result
+        )
 
     # Correlate only surviving post-cooldown / post-conflict candidates so suppressed
     # bars never overwrite active signal IDs in CandidateRegistry.

@@ -1,6 +1,12 @@
 # Progress
 
 ## What works
+**Entry outcome notification verification (Dec 3, 2026):** Replayed the Pi's Dec 3 BTC/ETH candles with outcome notifications disabled and enabled. BTC reported a Waterfall policy rejection with a 0.90 score on the 04:45 UTC candle. ETH reported a 0.94 score and three distinct rejection reasons on the 05:15 UTC candle. Entry masks and tags matched between runs. Tests cover recorded fills, JEV veto reporting, score availability, and deduplication. Deployment on Pi remains pending.
+
+**Waterfall flash-crash A/B (Dec 3, 2026):** Native Freqtrade backtests from Jan 1, 2022 through Nov 24, 2026 with a 100 USDT nominal stake returned 320 trades, +2,064.24 USDT and 10.27% max drawdown for baseline, 341 / +1,998.22 / 12.06% for the Waterfall-only variant, and 347 / +1,971.68 / 12.47% for Waterfall plus the native JEV floor-penalty exception. The last variant added 26 flash-tagged trades totaling −89.90 USDT. A 1-minute detail backtest of the Dec 3 selloff produced two simulated shorts at 05:30 UTC for +12.62 USDT, including an ETH exit forced by the end of the sample. No trading code or Pi configuration was changed.
+
+**Pi runtime verification (Dec 3, 2026):** SSH, Docker logs, and the authenticated candle API confirmed a healthy, running dry-run bot and fresh BTC/ETH 15-minute analysis during the selloff. A replay of 899 analyzed candles per pair reproduced the Waterfall rejections using the deployed configuration fingerprint.
+
 - **Live Readiness Checklist & Legacy `jev_hunter_*` Naming Purge (`v4.7.0-1w-regime`, Nov 27, 2026)**:
   - Added `strategies/mtf_sniper/docs/LIVE_READINESS_CHECKLIST.md` (`docs/README.md` indexed) for switching `dry_run: true -> false` safely.
   - Standardized `ShortSetup.WATERFALL_COLLAPSE = "waterfall_collapse"`, `LongSetup.BREAKOUT_EXPANSION = "long_breakout_expansion"`, `_TAG_MULTIPLIERS` `"waterfall": 1.00`, and `JevDecisionEngine(cache_db="user_data/jev_decision_cache.sqlite")`; locked legacy names out of core docs via `LINT036`.
