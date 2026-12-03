@@ -318,6 +318,65 @@ class SignalAlerts:
             dp, pair, side, setup, at, stage, reasons, candidate.get("policy_score"), confidence
         )
 
+    def authorization_approved(
+        self,
+        dp: DataProvider | None,
+        pair: str,
+        side: str,
+        setup: str,
+        at: datetime,
+        candidate: Mapping[str, Any],
+        jev: Mapping[str, Any],
+    ) -> None:
+        if not supports_signal_alerts(dp, pair):
+            return
+        policy = candidate.get("policy_score")
+        if not isinstance(policy, (float, int)) or not 0 <= policy <= 1:
+            return
+        grade = _display(
+            candidate.get("quality_grade") or REJECTION_TEXT["quality_grade_unavailable"]
+        )
+        confidence = jev.get("ai_confidence")
+        decision = jev.get("ai_verdict")
+        score = None
+        if (
+            decision == "CONFIRM"
+            and jev.get("ai_score_available")
+            and isinstance(confidence, (float, int))
+            and 0 <= confidence <= 1
+        ):
+            score = min(policy, confidence)
+            jev_text = REJECTION_TEXT["quality_jev"].format(
+                f"{confidence * 100:.1f}".replace(".", ",")
+            )
+        elif decision == "DISABLED":
+            score = policy
+            jev_text = REJECTION_TEXT["quality_jev_disabled"]
+        else:
+            jev_text = REJECTION_TEXT["quality_jev_unavailable"]
+        summary = (
+            REJECTION_TEXT["quality_score"].format(f"{score * 100:.1f}".replace(".", ","), grade)
+            if score is not None
+            else REJECTION_TEXT["quality_unavailable"].format(grade)
+        )
+        at_local = at.astimezone(ZoneInfo("Asia/Ho_Chi_Minh")).strftime("%H:%M %d/%m/%Y")
+        mode = WATCH_TEXT["dry_run" if dp.runmode == RunMode.DRY_RUN else "live"]
+        self._send(
+            dp,
+            ("approved", pair, side, setup, int(at.timestamp()) // 900),
+            REJECTION_TEXT["approved_header"].format(
+                pair,
+                side.upper(),
+                REJECTION_TEXT.get(f"setup:{setup}", _display(setup))
+                or REJECTION_TEXT["entry_signal"],
+                mode,
+                at_local,
+                summary,
+                f"{policy * 100:.1f}".replace(".", ","),
+                jev_text,
+            ),
+        )
+
     def sizing_rejected(
         self,
         dp: DataProvider,

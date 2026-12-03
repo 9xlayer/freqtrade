@@ -687,6 +687,7 @@ class StrategyMTFSniper(IStrategy):
                 "ai_confidence": v_conf,
                 "ai_model_version": v_model,
                 "market_regime": v_regime,
+                "ai_score_available": verdict.get("confidence") is not None,
             }
         except Exception as e:
             logger.warning(f"Jev AI evaluation error: {e}")
@@ -933,7 +934,14 @@ class StrategyMTFSniper(IStrategy):
             default_stoploss=float(pair_cfg.get("stoploss", self.stoploss)),
             wallet_equity=self._resolve_wallet_equity(),
         )
-        if not auth.is_approved and (alerts := self._signal_alerts):
+        alerts = self._signal_alerts
+        if alerts is None:
+            return auth.is_approved
+        if auth.is_approved:
+            strategy_safe_wrapper(alerts.authorization_approved, supress_error=True)(
+                self.dp, pair, side, entry_tag or "", current_time, cand_meta, jev_details
+            )
+        else:
             strategy_safe_wrapper(alerts.authorization_rejected, supress_error=True)(
                 self.dp, pair, side, entry_tag or "", current_time, auth, cand_meta, jev_details
             )

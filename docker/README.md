@@ -57,6 +57,11 @@ Radar trigger can report the remaining short cooldown. An evaluated Waterfall ca
 or active short entry skips the watch and proceeds through the usual decision path.
 Each pair and setup has a 3-hour watch window that suppresses repeat alerts while the bot runs.
 
+- **Entry approved** reports the internal quality score after risk approval. With a scored
+  JEV confirmation, the score is the lower of the policy score and JEV confidence,
+  scaled to 100. With JEV disabled, the score uses the policy alone. A bypass or a
+  missing JEV confidence leaves the composite unavailable. Order fills have their own
+  notification.
 - **Entry filled** reports the first entry fill, its direction, setup, and fill price.
 - **Entry rejected** reports the setup, the rejecting stage, and its reasons. A policy
   score is shown when available. JEV confidence is labeled separately on a scored veto.

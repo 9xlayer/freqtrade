@@ -48,7 +48,7 @@ def test_policy_rejection_reports_score_and_reason_once(monkeypatch):
     dp.send_msg.assert_called_once()
     message = dp.send_msg.call_args.args[0]
     assert "Bị từ chối | BTC/USDT:USDT SHORT" in message
-    assert "Điểm policy: 0,94/1" in message
+    assert "Điểm tín hiệu trước bộ lọc: 0,94/1" in message
     assert "RSI đã xuống quá thấp" in message
     assert "REJECT RSI" not in message
 
@@ -131,7 +131,7 @@ def test_waterfall_watch_skips_candle_with_an_evaluated_setup(waterfall_impulse_
     SignalAlerts(watch_waterfall=True).candle_rejections(dp, PAIR, frame, result)
     dp.send_msg.assert_called_once()
     assert "Bị từ chối" in dp.send_msg.call_args.args[0]
-    assert "Điểm policy: 0,94/1" in dp.send_msg.call_args.args[0]
+    assert "Điểm tín hiệu trước bộ lọc: 0,94/1" in dp.send_msg.call_args.args[0]
 
 
 def test_waterfall_watch_reports_actual_radar_cooldown(waterfall_impulse_frame):
@@ -211,7 +211,14 @@ def test_sniper_watch_uses_required_sensor_masks(waterfall_impulse_frame, monkey
             },
             ("JEV ·", "Độ tin cậy JEV: 0,65/1", "Extreme ATR volatility risk"),
         ),
-        ({}, ("Quản trị rủi ro danh mục", "OPEN POSITIONS LIMIT", "Điểm policy: Chưa có")),
+        (
+            {},
+            (
+                "Quản trị rủi ro danh mục",
+                "OPEN POSITIONS LIMIT",
+                "Điểm tín hiệu trước bộ lọc: Chưa có",
+            ),
+        ),
     ],
 )
 def test_authorization_rejection_uses_actual_stage_and_scores(jev, expected):
@@ -241,7 +248,7 @@ def test_authorization_rejection_uses_actual_stage_and_scores(jev, expected):
     message = dp.send_msg.call_args.args[0]
     assert all(fragment in message for fragment in expected)
     if jev:
-        assert "Điểm policy: 0,87/1" in message
+        assert "Điểm tín hiệu trước bộ lọc: 0,87/1" in message
 
 
 def test_entry_notification_requires_first_entry_fill():
@@ -311,8 +318,43 @@ def test_confirm_callback_preserves_jev_veto_and_reports_its_detail(monkeypatch)
     strategy._decision_adapter.evaluate.assert_called_once()
     strategy.dp.send_msg.assert_called_once()
     message = strategy.dp.send_msg.call_args.args[0]
-    assert "Điểm policy: 0,94/1 | Độ tin cậy JEV: 0,65/1" in message
+    assert "Điểm tín hiệu trước bộ lọc: 0,94/1 | Độ tin cậy JEV: 0,65/1" in message
     assert "Extreme ATR volatility risk" in message
+
+    assert "Điểm chất lượng lệnh: chưa chấm" in message
+
+    strategy._decision_adapter.evaluate.return_value.update(decision="CONFIRM", confidence=0.8)
+    approved = strategy.confirm_trade_entry(
+        PAIR, "limit", 1.0, 98.1, "gtc", CLOSED_AT, "waterfall_collapse", "short"
+    )
+    assert approved is True
+    assert strategy.dp.send_msg.call_count == 2
+    message = strategy.dp.send_msg.call_args.args[0]
+    assert "Điểm chất lượng lệnh nội bộ: 80,0/100" in message
+    assert "Đã duyệt tín hiệu" in message
+
+
+@pytest.mark.parametrize(
+    ("jev", "expected"),
+    [
+        ({"ai_verdict": "CONFIRM", "ai_score_available": True, "ai_confidence": 0.8}, "80,0/100"),
+        ({"ai_verdict": "DISABLED"}, "94,0/100"),
+        ({"ai_verdict": "BYPASS"}, "Điểm chất lượng tổng hợp: chưa có"),
+        ({"ai_verdict": "CONFIRM", "ai_confidence": 0.0}, "Điểm chất lượng tổng hợp: chưa có"),
+    ],
+)
+def test_approved_quality_score_respects_available_evidence(jev, expected):
+    dp = Mock(runmode=RunMode.DRY_RUN)
+    alerts = SignalAlerts()
+    candidate = {"policy_score": 0.94, "quality_grade": "A+"}
+    args = (dp, PAIR, "short", "waterfall_collapse", CLOSED_AT, candidate, jev)
+    alerts.authorization_approved(*args)
+    alerts.authorization_approved(*args)
+    dp.send_msg.assert_called_once()
+    message = dp.send_msg.call_args.args[0]
+    assert expected in message
+    assert "Xếp hạng setup: A+" in message
+    assert "Chờ kết quả khớp lệnh" in message
 
 
 def test_risk_budget_stake_rejection_queues_outcome_without_changing_stake():
@@ -334,5 +376,5 @@ def test_risk_budget_stake_rejection_queues_outcome_without_changing_stake():
     strategy.dp.send_msg.assert_called_once()
     message = strategy.dp.send_msg.call_args.args[0]
     assert "Giới hạn vốn vào lệnh" in message
-    assert "Điểm policy: 0,91/1" in message
+    assert "Điểm tín hiệu trước bộ lọc: 0,91/1" in message
     assert "Risk-capped stake 12.00 is below minimum stake 20.00" in message

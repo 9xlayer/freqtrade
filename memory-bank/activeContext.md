@@ -1,6 +1,8 @@
 # Active Context
 
 ## Current focus
+**Telegram entry quality score (Dec 3, 2026):** Approved entry alerts report an internal quality score when evidence is available. Risk is an approval gate. A scored JEV confirmation caps the policy score at its confidence, and disabled JEV uses the policy alone.
+
 **Waterfall rejection measurements (Dec 3, 2026):** Waterfall rejection alerts can display measured EMA50 climax distances, RSI, and EMA21 distance with the thresholds evaluated by policy.
 
 **Telegram rejection explanations (Dec 3, 2026):** Telegram displays Vietnamese explanations for standard rejection codes. The original codes remain available to telemetry.

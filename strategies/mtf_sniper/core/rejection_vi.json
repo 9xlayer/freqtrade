@@ -22,7 +22,7 @@
   "waterfall_climax_1d": "Giá thấp hơn EMA50 ngày {0}%, vượt giới hạn {1}% khi phá đáy 20 ngày.",
   "waterfall_rsi": "RSI {0}, thấp hơn mức tối thiểu {1} để vào lệnh Short.",
   "waterfall_ema21": "Giá cách EMA21 {0}%, vượt giới hạn {1}% của Waterfall.",
-  "header": "❌ *Bị từ chối | {0} {1}*\n{2} · {3} · {4} · {5}, giờ Việt Nam\n\nĐiểm policy: {6}{7}\n{8}",
+  "header": "❌ *Bị từ chối | {0} {1}*\n{2} · {3} · {4} · {5}, giờ Việt Nam\n\nĐiểm tín hiệu trước bộ lọc: {6}{7}\n{8}\n\nĐiểm chất lượng lệnh: chưa chấm vì tín hiệu bị từ chối.",
   "jev_score": " | Độ tin cậy JEV: {0}/1",
   "unavailable": "Chưa có",
   "reason_unavailable": "Chưa có lý do chi tiết.",
@@ -31,5 +31,12 @@
   "stage:Policy": "Bộ lọc setup",
   "stage:Signal filter": "Bộ lọc tín hiệu",
   "stage:Risk sizing": "Giới hạn vốn vào lệnh",
-  "stage:Risk portfolio": "Quản trị rủi ro danh mục"
+  "stage:Risk portfolio": "Quản trị rủi ro danh mục",
+  "approved_header": "✅ *Đã duyệt tín hiệu | {0} {1}*\n{2} · {3} · {4}, giờ Việt Nam\n\n{5}\nĐiểm tín hiệu trước bộ lọc: {6}/100{7}\nĐã qua kiểm tra rủi ro. Chờ kết quả khớp lệnh.",
+  "quality_score": "Điểm chất lượng lệnh nội bộ: {0}/100\nXếp hạng setup: {1}",
+  "quality_unavailable": "Điểm chất lượng tổng hợp: chưa có\nXếp hạng setup: {0}",
+  "quality_jev": "\nĐộ tin cậy JEV: {0}/100",
+  "quality_jev_disabled": "\nJEV: tắt",
+  "quality_jev_unavailable": "\nJEV: chưa có điểm xác nhận",
+  "quality_grade_unavailable": "Chưa có"
 }

@@ -1,6 +1,8 @@
 # Progress
 
 ## What works
+**Telegram entry quality score (Dec 3, 2026):** Verified approval and veto through the strategy confirmation callback, plus score availability, JEV disabled or bypassed, and notification deduplication. All 428 tests passed.
+
 **Waterfall rejection measurements (Dec 3, 2026):** Replayed BTC at 16:45 ICT. The policy kept its 0.94 score and rejection and the formatter reported all four measured threshold violations. All 424 tests passed.
 
 **Telegram rejection explanations (Dec 3, 2026):** Verified direction-specific RSI wording and the Telegram rejection formatter. All 424 tests passed.
